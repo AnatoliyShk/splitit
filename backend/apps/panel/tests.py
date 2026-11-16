@@ -313,6 +313,17 @@ class OccasionManagementTests(PanelTestCase):
         # Never active in two occasions at once
         self.assertFalse(OccasionUser.objects.get(occasion=occasion, user=busy_member).is_active)
 
+    def test_revert_cancel_ignores_an_ended_occasion_not_swept_yet(self):
+        occasion = Occasion.objects.create(name="Soon", start_datetime=timezone.now() + timedelta(days=1))
+        occasion.users.add(self.member)
+        self.client.post(f"/api/admin/occasions/{occasion.pk}/cancel/")
+        # Their other occasion is over, but the worker hasn't turned the attendance off yet
+        ended = Occasion.objects.create(name="Ended", start_datetime=timezone.now() - timedelta(hours=2))
+        OccasionUser.objects.create(occasion=ended, user=self.member, is_active=True)
+
+        self.client.post(f"/api/admin/occasions/{occasion.pk}/revert_cancel/")
+        self.assertTrue(OccasionUser.objects.get(occasion=occasion, user=self.member).is_active)
+
     def test_revert_cancel_needs_a_cancelled_occasion_that_is_still_ahead(self):
         occasion = Occasion.objects.create(name="Soon", start_datetime=timezone.now() + timedelta(days=1))
         self.assertEqual(self.client.post(f"/api/admin/occasions/{occasion.pk}/revert_cancel/").status_code, 400)

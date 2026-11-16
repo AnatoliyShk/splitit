@@ -299,7 +299,7 @@ class OccasionViewSet(ImageSlotsMixin, viewsets.ModelViewSet):
             list(User.objects.select_for_update().filter(pk__in=attendee_ids).values_list("pk", flat=True))
             occasion.cancelled_at = None
             occasion.save(update_fields=["cancelled_at", "updated_at"])
-            busy = OccasionUser.objects.filter(is_active=True).exclude(occasion=occasion).values("user_id")
+            busy = busy_attendances().exclude(occasion=occasion).values("user_id")
             OccasionUser.objects.filter(occasion=occasion).exclude(user_id__in=busy).update(is_active=True)
         return Response(self.get_serializer(occasion).data)
 
