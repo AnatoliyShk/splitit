@@ -454,6 +454,13 @@ def occasion_detail(occasion_id, user):
     return get_object_or_404(with_details(occasions), id=occasion_id)
 
 
+class ImportBurstThrottle(ScopedRateThrottle):
+    """A second limit on imports: each one holds a web thread while Gemini reads the page (up to 45 s), so the hourly
+    allowance sent all at once would tie up most of the server's threads."""
+
+    scope_attr = "burst_throttle_scope"
+
+
 def already_going_response(occasion, action):
     return Response(
         {
@@ -477,8 +484,9 @@ class ImportOccasionView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [ScopedRateThrottle, ImportBurstThrottle]
     throttle_scope = "occasion_import"
+    burst_throttle_scope = "occasion_import_burst"
 
     @extend_schema(
         summary="Create an occasion from an event's web page",

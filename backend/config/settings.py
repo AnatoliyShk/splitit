@@ -142,6 +142,8 @@ REST_FRAMEWORK = {
         'auth': '10/min',
         # Each import is a Gemini call that reads a web page
         'occasion_import': '10/hour',
+        # Each import holds a web thread for up to 45 s; this keeps one account from holding many at once
+        'occasion_import_burst': '2/min',
         # Each occasion made from a template copies its image files and queues jobs
         'occasion_create': '20/hour',
     },

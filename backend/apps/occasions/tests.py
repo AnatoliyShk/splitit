@@ -693,6 +693,14 @@ class ImportOccasionTests(TestCase):
             self.assertIn(shown, card)
         self.assertIn("#F0F9FF", card)
 
+    def test_a_burst_of_imports_is_refused_before_asking_gemini(self):
+        # Each import holds a web thread while Gemini reads; the hourly allowance must not arrive all at once
+        for _ in range(2):
+            self.assertEqual(self.post_import(url="not a link")[0].status_code, 400)
+        response, gemini = self.post_import(self.reply())
+        self.assertEqual(response.status_code, 429)
+        gemini.assert_not_called()
+
     def test_rejects_links_that_are_not_web_pages(self):
         for url in ("not a link", "ftp://example.com/event"):
             with self.subTest(url=url):
