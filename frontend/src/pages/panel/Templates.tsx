@@ -1,29 +1,25 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { apiDelete, apiGet, useFieldErrors } from '../../api'
+import { apiDelete, useFieldErrors } from '../../api'
 import { Field, FormAlert } from '../../components/Field'
 import { Pager } from '../../components/Pager'
 import { RowMenu } from '../../components/RowMenu'
 import { TagList } from '../../components/TagList'
-import { listQueryString, queryKeys } from '../../queryClient'
+import { queryKeys } from '../../queryClient'
 import type { PanelTemplate } from '../../types/api/admin'
-import type { Page } from '../../types/api/pagination'
-import { formatDate, formatDuration, PAGE_SIZE, useDebounced } from './shared'
+import { formatDate, formatDuration, PAGE_SIZE, usePanelList } from './shared'
 
 export default function Templates() {
   const queryClient = useQueryClient()
-  const [search, setSearch] = useState('')
-  const searchQuery = useDebounced(search.trim())
-  const [page, setPage] = useState(1)
-  const listParams = { page, search: searchQuery }
-
-  const templatesQuery = useQuery({
-    queryKey: queryKeys.panel.templates(listParams),
-    queryFn: () => apiGet<Page<PanelTemplate>>(`/api/admin/templates/?${listQueryString(listParams)}`),
-    // Keep the current page on screen while the next one loads
-    placeholderData: keepPreviousData,
-  })
+  const {
+    search,
+    searchQuery,
+    changeSearch,
+    page,
+    setPage,
+    listQuery: templatesQuery,
+  } = usePanelList<PanelTemplate>('/api/admin/templates/', queryKeys.panel.templates)
   const templatesPage = templatesQuery.data
 
   // One row at a time asks to confirm a delete
@@ -58,10 +54,7 @@ export default function Templates() {
           label="Search by name"
           type="search"
           value={search}
-          onChange={(event) => {
-            setSearch(event.target.value)
-            setPage(1)
-          }}
+          onChange={(event) => changeSearch(event.target.value)}
         />
       </div>
 

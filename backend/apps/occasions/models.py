@@ -27,9 +27,7 @@ class OccasionQuerySet(models.QuerySet):
         """
         from apps.connections.models import Connection
 
-        connected_to_creator = Connection.objects.filter(
-            Q(user_low=OuterRef("created_by"), user_high=user) | Q(user_low=user, user_high=OuterRef("created_by"))
-        )
+        connected_to_creator = Connection.objects.between(user, OuterRef("created_by"))
         going = OccasionUser.objects.filter(occasion=OuterRef("pk"), user=user)
         return self.filter(
             Q(created_by=None)

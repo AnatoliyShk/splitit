@@ -1,30 +1,19 @@
-import {
-  keepPreviousData,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
-import {
-  apiDelete,
-  apiGet,
-  apiPost,
-  useFieldErrors,
-} from "../../api";
+import { apiDelete, apiPost, useFieldErrors } from "../../api";
 import { Field, FormAlert } from "../../components/Field";
 import { Pager } from "../../components/Pager";
 import { RowMenu } from "../../components/RowMenu";
-import { listQueryString, queryKeys } from "../../queryClient";
+import { queryKeys } from "../../queryClient";
 import type { PanelOccasion } from "../../types/api/admin";
-import type { Page } from "../../types/api/pagination";
 import {
   formatDate,
   formatDuration,
   formatRange,
   formatTimesShort,
   PAGE_SIZE,
-  useDebounced,
+  usePanelList,
 } from "./shared";
 
 // Not over or cancelled yet: same rule as the server (an occasion with no end is over once it starts)
@@ -78,20 +67,14 @@ const CONFIRM: Record<
 
 export default function Occasions() {
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState("");
-  const searchQuery = useDebounced(search.trim());
-  const [page, setPage] = useState(1);
-  const listParams = { page, search: searchQuery };
-
-  const occasionsQuery = useQuery({
-    queryKey: queryKeys.panel.occasions(listParams),
-    queryFn: () =>
-      apiGet<Page<PanelOccasion>>(
-        `/api/admin/occasions/?${listQueryString(listParams)}`,
-      ),
-    // Keep the current page on screen while the next one loads
-    placeholderData: keepPreviousData,
-  });
+  const {
+    search,
+    searchQuery,
+    changeSearch,
+    page,
+    setPage,
+    listQuery: occasionsQuery,
+  } = usePanelList<PanelOccasion>("/api/admin/occasions/", queryKeys.panel.occasions);
   const occasionsPage = occasionsQuery.data;
   const refreshOccasions = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.panel.occasions() });
@@ -201,10 +184,7 @@ export default function Occasions() {
           label="Search by name"
           type="search"
           value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
+          onChange={(event) => changeSearch(event.target.value)}
         />
       </div>
 

@@ -6,6 +6,12 @@ class ConnectionQuerySet(models.QuerySet):
     def for_user(self, user):
         return self.filter(models.Q(user_low=user) | models.Q(user_high=user))
 
+    def between(self, user, other_user):
+        """The row of this pair, whichever side each one is on. Either may be an OuterRef, for use in Exists()."""
+        return self.filter(
+            models.Q(user_low=user, user_high=other_user) | models.Q(user_low=other_user, user_high=user)
+        )
+
 
 class Connection(models.Model):
     """Two users who went to the same occasions; one row per pair, smaller user id first.

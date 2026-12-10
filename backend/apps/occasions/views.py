@@ -30,7 +30,6 @@ from .importing import (
 from .services import (
     AlreadyGoing,
     active_occasions,
-    create_occasion,
     create_occasion_from_template,
     deactivate_finished,
     join,
@@ -41,6 +40,17 @@ class PublicUserSerializer(serializers.Serializer):
     # Public uuid and display name only, never email
     uuid = serializers.UUIDField()
     name = serializers.CharField()
+
+
+def main_image_url(occasion_or_template) -> str | None:
+    """URL of the image in the main slot of an occasion or a template, or None.
+
+    Reads the prefetched images (see with_details), so a list costs no query per row.
+    """
+    main_image = next(
+        (image for image in occasion_or_template.images.all() if image.order == MAIN_IMAGE_ORDER), None
+    )
+    return main_image.image.url if main_image else None
 
 
 class UserOccasionSerializer(serializers.ModelSerializer):
@@ -67,9 +77,7 @@ class UserOccasionSerializer(serializers.ModelSerializer):
         )
 
     def get_main_image(self, occasion) -> str | None:
-        # Reads the prefetched images (see with_details), so a list costs no query per occasion
-        main_image = next((image for image in occasion.images.all() if image.order == MAIN_IMAGE_ORDER), None)
-        return main_image.image.url if main_image else None
+        return main_image_url(occasion)
 
     @extend_schema_field(PublicUserSerializer(allow_null=True))
     def get_created_by(self, occasion):
@@ -89,9 +97,11 @@ class OccasionTemplateSerializer(serializers.ModelSerializer):
         fields = ("id", "name", "description", "duration_minutes", "tags", "main_image")
 
     def get_main_image(self, template) -> str | None:
-        # Reads the prefetched images, so a list costs no query per template
-        main_image = next((image for image in template.images.all() if image.order == MAIN_IMAGE_ORDER), None)
-        return main_image.image.url if main_image else None
+        return main_image_url(template)
+
+
+# Furthest ahead a user may start an occasion made from a template
+MAX_TEMPLATE_START_AHEAD = timedelta(days=365)
 
 
 class TemplateOccasionSerializer(serializers.Serializer):
@@ -102,6 +112,9 @@ class TemplateOccasionSerializer(serializers.Serializer):
     def validate_start_datetime(self, value):
         if value <= timezone.now():
             raise serializers.ValidationError("The start must be in the future.")
+        # Also keeps start + duration inside datetime's range (a start in year 9999 would overflow)
+        if value > timezone.now() + MAX_TEMPLATE_START_AHEAD:
+            raise serializers.ValidationError("The start must be within a year from now.")
         return value
 
 
@@ -232,9 +245,7 @@ def with_details(occasions):
 
 def with_known_attendees(occasions, user):
     """Prefetch each occasion's attendees that `user` is connected to into `known_attendees`."""
-    connected = Connection.objects.filter(
-        Q(user_low=OuterRef("pk"), user_high=user) | Q(user_low=user, user_high=OuterRef("pk"))
-    )
+    connected = Connection.objects.between(user, OuterRef("pk"))
     known = User.objects.filter(Exists(connected)).only("uuid", "name").order_by("name")
     return occasions.prefetch_related(Prefetch("users", queryset=known, to_attr="known_attendees"))
 

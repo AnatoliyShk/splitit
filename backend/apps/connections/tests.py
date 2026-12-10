@@ -55,6 +55,8 @@ class ConnectionModelTests(TestCase):
         connection = Connection.objects.create(user_low=self.low, user_high=self.high)
         self.assertEqual(list(Connection.objects.for_user(self.ana)), [connection])
         self.assertEqual(list(Connection.objects.for_user(self.ben)), [connection])
+        self.assertEqual(list(Connection.objects.between(self.ana, self.ben)), [connection])
+        self.assertEqual(list(Connection.objects.between(self.ben, self.ana)), [connection])
         self.assertEqual(connection.other(self.ana), self.ben)
         self.assertEqual(connection.other(self.ben), self.ana)
 

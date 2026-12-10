@@ -1,33 +1,30 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { apiGet, apiPatch, apiPost, useFieldErrors } from '../../api'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { apiPatch, apiPost, useFieldErrors } from '../../api'
 import { useAuth } from '../../auth'
 import { Field, FormAlert } from '../../components/Field'
 import { Pager } from '../../components/Pager'
 import { RowMenu } from '../../components/RowMenu'
-import { listQueryString, queryKeys } from '../../queryClient'
+import { queryKeys } from '../../queryClient'
 import type { PanelUser } from '../../types/api/admin'
 import type { Page } from '../../types/api/pagination'
 import { GENDER_OPTIONS } from '../../gender'
 import type { Gender } from '../../types/api/users'
-import { formatDate, PAGE_SIZE, useDebounced } from './shared'
+import { formatDate, PAGE_SIZE, usePanelList } from './shared'
 
 type UserChanges = Partial<Pick<PanelUser, 'is_active' | 'is_staff' | 'gender'>>
 
 export default function Users() {
   const { user: currentUser } = useAuth()
   const queryClient = useQueryClient()
-  const [search, setSearch] = useState('')
-  const searchQuery = useDebounced(search.trim())
-  const [page, setPage] = useState(1)
-  const listParams = { page, search: searchQuery }
-
-  const usersQuery = useQuery({
-    queryKey: queryKeys.panel.users(listParams),
-    queryFn: () => apiGet<Page<PanelUser>>(`/api/admin/users/?${listQueryString(listParams)}`),
-    // Keep the current page on screen while the next one loads
-    placeholderData: keepPreviousData,
-  })
+  const {
+    search,
+    searchQuery,
+    changeSearch,
+    page,
+    setPage,
+    listParams,
+    listQuery: usersQuery,
+  } = usePanelList<PanelUser>('/api/admin/users/', queryKeys.panel.users)
   const usersPage = usersQuery.data
 
   const updateMutation = useMutation({
@@ -79,10 +76,7 @@ export default function Users() {
           label="Search by name or email"
           type="search"
           value={search}
-          onChange={(event) => {
-            setSearch(event.target.value)
-            setPage(1)
-          }}
+          onChange={(event) => changeSearch(event.target.value)}
         />
       </div>
 

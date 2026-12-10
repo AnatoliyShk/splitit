@@ -1,6 +1,33 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { apiGet } from '../../api'
+import { listQueryString, type ListParams } from '../../queryClient'
+import type { Page } from '../../types/api/pagination'
 
 export const PAGE_SIZE = 20 // matches PanelPagination on the backend
+
+/**
+ * A paged, searchable panel list: the search box text, the page, and the query for that page of `path`.
+ * `listParams` is the current page's params, for updating its cached rows.
+ */
+export function usePanelList<Row>(path: string, queryKey: (params: ListParams) => readonly unknown[]) {
+  const [search, setSearch] = useState('')
+  const searchQuery = useDebounced(search.trim())
+  const [page, setPage] = useState(1)
+  const listParams = { page, search: searchQuery }
+  const listQuery = useQuery({
+    queryKey: queryKey(listParams),
+    queryFn: () => apiGet<Page<Row>>(`${path}?${listQueryString(listParams)}`),
+    // Keep the current page on screen while the next one loads
+    placeholderData: keepPreviousData,
+  })
+  // A new search starts from the first page
+  const changeSearch = (text: string) => {
+    setSearch(text)
+    setPage(1)
+  }
+  return { search, searchQuery, changeSearch, page, setPage, listParams, listQuery }
+}
 
 // The image slots and upload limits; they match the server
 export const IMAGE_SLOTS = [0, 1, 2, 3] as const

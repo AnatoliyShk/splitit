@@ -872,6 +872,15 @@ class OccasionTemplateApiTests(TestCase):
         self.assertEqual(response.json()["start_datetime"], ["The start must be in the future."])
         self.assertFalse(Occasion.objects.exists())
 
+    def test_the_start_must_be_within_a_year(self):
+        # Year 9999 used to overflow when the template's duration was added, a 500
+        for start in (timezone.now() + timedelta(days=366), datetime(9999, 12, 31, 23, tzinfo=UTC)):
+            with self.subTest(start=start):
+                response = self.create_occasion(start=start)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["start_datetime"], ["The start must be within a year from now."])
+        self.assertFalse(Occasion.objects.exists())
+
     def test_a_missing_start_is_rejected(self):
         response = self.client.post(f"/api/occasion-templates/{self.template.pk}/occasions/", {}, format="json")
         self.assertEqual(response.status_code, 400)

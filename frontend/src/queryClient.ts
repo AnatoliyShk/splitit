@@ -11,7 +11,7 @@ export const queryClient = new QueryClient({
   },
 })
 
-type ListParams = { page: number; search: string }
+export type ListParams = { page: number; search: string }
 
 /**
  * Every query key in one place. Keys nest, so invalidating a prefix (e.g. `queryKeys.panel.all`)
