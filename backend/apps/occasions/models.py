@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
@@ -10,6 +11,9 @@ from pgvector.django import HnswIndex, VectorField
 
 # Size of the vectors stored in `embedding` columns (shared with tags)
 EMBEDDING_DIMENSIONS = 768
+
+# Attendees may leave an occasion only while it starts more than this far ahead
+LEAVE_NOTICE = timedelta(days=6)
 
 
 class OccasionQuerySet(models.QuerySet):
@@ -114,6 +118,11 @@ class Occasion(models.Model):
         if self.end_datetime is None:
             return None
         return self.end_datetime - self.start_datetime
+
+    @property
+    def leave_deadline(self):
+        """Until when attendees may leave it: LEAVE_NOTICE before it starts."""
+        return self.start_datetime - LEAVE_NOTICE
 
     def is_applyable(self, now=None):
         """Whether its connections can be counted now: it is over, not cancelled and not applied yet."""

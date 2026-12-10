@@ -5,7 +5,7 @@ Splitit helps people go to occasions together and find community and friends. Yo
 ## Features
 
 - **Explore.** A deck of upcoming occasions that you accept or decline. Each card shows the date, the times, a short description, tags, and the gender mix of the people going. You can save filters by tag and weekday and switch them on or off.
-- **One occasion at a time.** You go to one occasion at a time. Until it ends or is cancelled, Explore shows that occasion instead of the deck.
+- **One occasion at a time.** You go to one occasion at a time. Until it ends or is cancelled, Explore shows that occasion instead of the deck. Changed your plans? You can leave it from its page up to 6 days before it starts.
 - **Add an occasion from a link.** Paste the link to an event page on your profile. Gemini reads the name, dates, description and tags from the page. Splitit then creates the occasion with a generated preview picture and signs you up for it.
 - **Templates.** Staff prepare reusable occasions that have no date. Users pick one and choose a start time to create their own occasion from it.
 - **Private occasions.** Occasions made by staff are public. An occasion made by a regular user is visible only to its creator, the people directly connected to them, and its attendees. The creator can cancel it.

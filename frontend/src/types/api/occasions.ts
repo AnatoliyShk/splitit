@@ -55,6 +55,8 @@ export type OccasionDetail = UserOccasion & {
   is_going: boolean
   // The requester made it, so they can cancel it
   is_mine: boolean
+  // Until when the requester may leave it (6 days before it starts); null when they aren't going, made it or it was cancelled
+  leave_until: string | null
 }
 
 /** GET /api/occasions/explore/. A user goes to one occasion at a time: while `active_occasion` is set, `occasions` is empty. */

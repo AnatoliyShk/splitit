@@ -1,4 +1,4 @@
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q
@@ -17,7 +17,7 @@ from apps.users.access import user_from_url
 from apps.tags.models import Tag
 from apps.users.models import FilterPreference, Gender, User
 
-from .models import MAIN_IMAGE_ORDER, Occasion, OccasionTemplate, OccasionUser
+from .models import LEAVE_NOTICE, MAIN_IMAGE_ORDER, Occasion, OccasionTemplate, OccasionUser
 from .importing import (
     EventNotRead,
     EventReadFailed,
@@ -195,12 +195,20 @@ class OccasionDetailSerializer(UserOccasionSerializer):
     is_going = serializers.BooleanField(read_only=True)
     # The requester made it, so they can cancel it
     is_mine = serializers.BooleanField(read_only=True)
+    # Until when the requester may leave it (see LeaveOccasionView); null when they aren't going, made it (creators
+    # cancel instead) or it was cancelled
+    leave_until = serializers.SerializerMethodField()
 
     class Meta(UserOccasionSerializer.Meta):
-        fields = (*UserOccasionSerializer.Meta.fields, "gallery", "is_going", "is_mine")
+        fields = (*UserOccasionSerializer.Meta.fields, "gallery", "is_going", "is_mine", "leave_until")
 
     def get_gallery(self, occasion) -> list[str]:
         return [image.image.url for image in occasion.images.all() if image.order != MAIN_IMAGE_ORDER]
+
+    def get_leave_until(self, occasion) -> datetime | None:
+        if not occasion.is_going or occasion.is_mine or occasion.cancelled_at is not None:
+            return None
+        return occasion.leave_deadline
 
 
 GenderCountsSerializer = inline_serializer(
@@ -372,6 +380,39 @@ class JoinOccasionView(APIView):
         except AlreadyGoing as already_going:
             return already_going_response(already_going.occasion, "join")
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class LeaveOccasionView(APIView):
+    """POST /api/occasions/<id>/leave/: the requester stops going to an occasion, so they can pick another one.
+
+    Allowed until LEAVE_NOTICE (6 days) before it starts. 404 when they aren't going to it; 400 for its creator (who
+    cancels it instead), once it was cancelled, or when it starts sooner than that.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="Stop going to an occasion",
+        request=None,
+        responses={204: None, 400: DetailSerializer, 404: DetailSerializer},
+    )
+    def post(self, request, occasion_id):
+        attendance = (
+            OccasionUser.objects.filter(occasion_id=occasion_id, user=request.user).select_related("occasion").first()
+        )
+        if attendance is None:
+            return Response({"detail": "You're not going to this occasion."}, status=status.HTTP_404_NOT_FOUND)
+        occasion = attendance.occasion
+        if occasion.created_by_id == request.user.id:
+            refusal = "You made this occasion, so cancel it instead."
+        elif occasion.cancelled_at is not None:
+            refusal = "This occasion was cancelled."
+        elif occasion.leave_deadline <= timezone.now():
+            refusal = f"You can only leave an occasion more than {LEAVE_NOTICE.days} days before it starts."
+        else:
+            attendance.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response({"detail": refusal}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class OccasionTemplatesView(APIView):

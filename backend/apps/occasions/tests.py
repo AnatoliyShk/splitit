@@ -6,6 +6,7 @@ from django.tasks import default_task_backend
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from pgvector.django import CosineDistance
 
 from .models import EMBEDDING_DIMENSIONS, Occasion, OccasionTemplate, OccasionUser
@@ -541,6 +542,67 @@ class UserOccasionTests(TestCase):
             creator_by_name, {"Gala": None, "Fair": None, "Picnic": {"uuid": str(self.ann.uuid), "name": "Ann"}}
         )
         self.assertEqual(self.explore_names(self.cara), ["Gala", "Fair"])
+
+
+class LeaveOccasionTests(TestCase):
+    """Backing out of an occasion, allowed until 6 days before it starts."""
+
+    def setUp(self):
+        from apps.users.models import User
+
+        self.ann = User.objects.create_user("ann@example.com", "correct-horse-battery", name="Ann", adult_confirmed_at=timezone.now())
+        self.ben = User.objects.create_user("ben@example.com", "correct-horse-battery", name="Ben", adult_confirmed_at=timezone.now())
+        self.client.force_login(self.ben)
+
+    def going(self, days_ahead, **fields):
+        """An occasion `days_ahead` days away made by Ann, which Ann and Ben are going to."""
+        occasion = Occasion.objects.create(
+            name="Trip", start_datetime=timezone.now() + timedelta(days=days_ahead), created_by=self.ann, **fields
+        )
+        occasion.users.add(self.ann, self.ben)
+        return occasion
+
+    def leave(self, occasion):
+        return self.client.post(f"/api/occasions/{occasion.pk}/leave/")
+
+    def test_leaving_frees_the_user_to_join_another_occasion(self):
+        trip = self.going(7)
+        other_occasion = Occasion.objects.create(name="Gig", start_datetime=timezone.now() + timedelta(days=2))
+        self.assertEqual(self.client.post(f"/api/occasions/{other_occasion.pk}/join/").status_code, 409)
+
+        self.assertEqual(self.leave(trip).status_code, 204)
+        self.assertEqual(list(trip.users.all()), [self.ann])
+        self.assertEqual(self.client.post(f"/api/occasions/{other_occasion.pk}/join/").status_code, 204)
+
+    def test_too_late_within_6_days_of_the_start(self):
+        trip = self.going(5)
+        response = self.leave(trip)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["detail"], "You can only leave an occasion more than 6 days before it starts.")
+        self.assertIn(self.ben, trip.users.all())
+
+    def test_the_creator_cancels_instead(self):
+        trip = self.going(10)
+        self.client.force_login(self.ann)
+        self.assertEqual(self.leave(trip).status_code, 400)
+        self.assertIn(self.ann, trip.users.all())
+
+    def test_not_going_cancelled_or_logged_out(self):
+        not_going_occasion = Occasion.objects.create(name="Gig", start_datetime=timezone.now() + timedelta(days=9))
+        self.assertEqual(self.leave(not_going_occasion).status_code, 404)
+        self.assertEqual(self.leave(self.going(10, cancelled_at=timezone.now())).status_code, 400)
+        self.client.logout()
+        self.assertEqual(self.leave(self.going(11)).status_code, 403)
+
+    def test_detail_says_until_when_the_user_may_leave(self):
+        trip = self.going(10)
+        leave_until = self.client.get(f"/api/occasions/{trip.pk}/").json()["leave_until"]
+        self.assertEqual(parse_datetime(leave_until), trip.start_datetime - timedelta(days=6))
+        # Nothing to leave for the creator (who cancels), or for someone not going
+        self.client.force_login(self.ann)
+        self.assertIsNone(self.client.get(f"/api/occasions/{trip.pk}/").json()["leave_until"])
+        public_occasion = Occasion.objects.create(name="Fair", start_datetime=trip.start_datetime)
+        self.assertIsNone(self.client.get(f"/api/occasions/{public_occasion.pk}/").json()["leave_until"])
 
 
 class PreviewCardTests(SimpleTestCase):

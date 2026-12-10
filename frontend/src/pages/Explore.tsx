@@ -90,7 +90,8 @@ export default function Explore() {
         <h1>Explore</h1>
         <InfoTip label="About one occasion at a time">
           <strong>One occasion at a time.</strong> Accepting an occasion saves your spot and pauses Explore. Once it
-          ends or is cancelled, you can pick your next one.
+          ends or is cancelled, you can pick your next one. Changed your plans? You can leave it on its page up to 6
+          days before it starts.
         </InfoTip>
         {exploreData && <ExploreFilters user={user} />}
       </div>

@@ -34,8 +34,19 @@ export default function OccasionPage() {
       if (user) queryClient.invalidateQueries({ queryKey: queryKeys.userOccasions(user.uuid) })
     },
   })
+  const [confirmingLeave, setConfirmingLeave] = useState(false)
+  const leaveMutation = useMutation({
+    mutationFn: () => apiPost(`/api/occasions/${occasionId}/leave/`),
+    onSuccess: () => {
+      // Leaving frees the user to pick another occasion; a private one may not even be visible to them any more
+      navigate('/explore')
+      queryClient.invalidateQueries({ queryKey: queryKeys.occasion(occasionId), refetchType: 'none' })
+      queryClient.invalidateQueries({ queryKey: queryKeys.explore })
+      if (user) queryClient.invalidateQueries({ queryKey: queryKeys.userOccasions(user.uuid) })
+    },
+  })
   const occasion = occasionQuery.data
-  const fieldErrors = useFieldErrors(occasionQuery.error, cancelMutation.error)
+  const fieldErrors = useFieldErrors(occasionQuery.error, cancelMutation.error, leaveMutation.error)
   const errors: FieldErrors =
     occasionQuery.error instanceof ApiError && occasionQuery.error.status === 404
       ? NOT_FOUND
@@ -107,6 +118,35 @@ export default function OccasionPage() {
                 Your occasions
               </Link>
             </aside>
+          )}
+
+          {occasion.leave_until && new Date(occasion.leave_until).getTime() > mountedAt && (
+            <section className="occasion-leave" aria-labelledby="leave-title">
+              <h2 id="leave-title">Changed your plans?</h2>
+              <p className="muted">
+                You can leave this occasion until {formatDateTime(occasion.leave_until)}, 6 days before it starts. After
+                that, your spot stays saved until it ends.
+              </p>
+              {confirmingLeave ? (
+                <div className="occasion-cancel-actions">
+                  <button
+                    className="btn btn-danger"
+                    type="button"
+                    disabled={leaveMutation.isPending}
+                    onClick={() => leaveMutation.mutate()}
+                  >
+                    {leaveMutation.isPending ? 'Leaving…' : 'Yes, leave it'}
+                  </button>
+                  <button className="btn" type="button" onClick={() => setConfirmingLeave(false)}>
+                    Stay
+                  </button>
+                </div>
+              ) : (
+                <button className="btn btn-danger" type="button" onClick={() => setConfirmingLeave(true)}>
+                  Leave occasion
+                </button>
+              )}
+            </section>
           )}
 
           {occasion.is_mine && isOngoing(occasion) && (

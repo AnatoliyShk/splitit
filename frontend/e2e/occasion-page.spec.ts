@@ -137,3 +137,71 @@ test('a profile row links to the occasion and shows its main image', async ({ pa
   await rows.nth(0).click()
   await expect(page).toHaveURL(/\/occasions\/21$/)
 })
+
+test.describe('leaving', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  // Going to an occasion 10 days away: it may be left until 6 days before it starts
+  const tripStart = Date.now() + 10 * DAY
+  const goingDetail = {
+    ...detail,
+    start_datetime: new Date(tripStart).toISOString(),
+    end_datetime: null,
+    is_going: true,
+    leave_until: new Date(tripStart - 6 * DAY).toISOString(),
+  }
+
+  async function openGoing(page: Page, leaveStatus = 204, leaveBody?: unknown) {
+    await mockMedia(page)
+    return mockApi(page, {
+      user: USER,
+      explore: [],
+      handlers: {
+        [detailUrl]: (route) => route.fulfill(json(goingDetail)),
+        'POST /api/occasions/21/leave/': (route) =>
+          route.fulfill(leaveBody === undefined ? { status: leaveStatus } : json(leaveBody, leaveStatus)),
+      },
+    })
+  }
+
+  test('asks first, then leaves and goes back to Explore', async ({ page }) => {
+    const mock = await openGoing(page)
+    await page.goto('/occasions/21')
+    const section = page.getByRole('region', { name: 'Changed your plans?' })
+    await section.getByRole('button', { name: 'Leave occasion' }).click()
+    // The first click only asks; Stay puts the button back
+    expect(mock.requests).not.toContain('POST /api/occasions/21/leave/')
+    await section.getByRole('button', { name: 'Stay' }).click()
+    await section.getByRole('button', { name: 'Leave occasion' }).click()
+    await section.getByRole('button', { name: 'Yes, leave it' }).click()
+    await expect(page).toHaveURL(/\/explore$/)
+    expect(mock.requests).toContain('POST /api/occasions/21/leave/')
+  })
+
+  test('is not offered once the deadline has passed or for the creator', async ({ page }) => {
+    await mockMedia(page)
+    await mockApi(page, {
+      user: USER,
+      handlers: {
+        [detailUrl]: (route) =>
+          route.fulfill(json({ ...goingDetail, leave_until: new Date(Date.now() - DAY).toISOString() })),
+      },
+    })
+    await page.goto('/occasions/21')
+    await expect(page.getByRole('heading', { name: "You're going to this occasion" })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Leave occasion' })).toHaveCount(0)
+
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await open(page, { ...goingDetail, is_mine: true, leave_until: null })
+    await expect(page.getByRole('button', { name: 'Cancel occasion' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Leave occasion' })).toHaveCount(0)
+  })
+
+  test('shows why the server refused', async ({ page }) => {
+    await openGoing(page, 400, { detail: 'You can only leave an occasion more than 6 days before it starts.' })
+    await page.goto('/occasions/21')
+    await page.getByRole('button', { name: 'Leave occasion' }).click()
+    await page.getByRole('button', { name: 'Yes, leave it' }).click()
+    await expect(page.getByRole('alert')).toHaveText('You can only leave an occasion more than 6 days before it starts.')
+    await expect(page).toHaveURL(/\/occasions\/21$/)
+  })
+})
