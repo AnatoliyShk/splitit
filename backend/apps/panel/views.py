@@ -262,7 +262,7 @@ class OccasionViewSet(ImageSlotsMixin, viewsets.ModelViewSet):
             # Not started yet: move it back so it ends now, keeping its length (an hour if it has none)
             occasion.start_datetime = now - (occasion.duration or timedelta(hours=1))
         occasion.end_datetime = now
-        # post_save schedules the connections count (see apps.connections.signals); the text is unchanged, so
+        # post_save queues the sweep that counts its connections (see apps.occasions.signals); the text is unchanged, so
         # naming the fields keeps its embedding
         occasion.save(update_fields=["start_datetime", "end_datetime", "updated_at"])
         # Free its attendees now rather than when the worker gets to it

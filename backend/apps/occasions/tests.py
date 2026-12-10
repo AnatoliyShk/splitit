@@ -338,9 +338,23 @@ class DeactivateFinishedTests(TestCase):
         self.assertIn("Deactivated 2", out.getvalue())
         self.assertEqual(self.active(), set())
 
+    def test_the_sweep_job_frees_attendees_and_counts_connections(self):
+        from apps.connections.models import Connection
+
+        from .tasks import sweep_finished_occasions
+
+        ended_occasion = self.attend("Ended", start_datetime=timezone.now() - timedelta(days=1))
+        self.attend("Called off", start_datetime=timezone.now() + timedelta(days=1), cancelled_at=timezone.now())
+        sweep_finished_occasions.call()
+        self.assertEqual(self.active(), set())
+        # Only the ended occasion counts; a cancelled one never does
+        self.assertEqual(Connection.objects.get().shared_occasions, 1)
+        ended_occasion.refresh_from_db()
+        self.assertIsNotNone(ended_occasion.connections_applied_at)
+
 
 @override_settings(TASKS={"default": {"BACKEND": "django.tasks.backends.dummy.DummyBackend"}})
-class DeactivateSchedulingTests(TestCase):
+class SweepSchedulingTests(TestCase):
     def setUp(self):
         default_task_backend.clear()
 
@@ -348,7 +362,7 @@ class DeactivateSchedulingTests(TestCase):
         return [
             task_result
             for task_result in default_task_backend.results
-            if task_result.task.name == "deactivate_finished_attendances"
+            if task_result.task.name == "sweep_finished_occasions"
         ]
 
     def test_saving_an_occasion_schedules_the_sweep_for_when_it_ends(self):

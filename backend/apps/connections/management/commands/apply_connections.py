@@ -3,7 +3,7 @@ from django.db import transaction
 
 from apps.connections.cache import invalidate_all
 from apps.connections.models import Connection
-from apps.connections.services import apply_occasion, unapplied_ended_occasions
+from apps.connections.services import apply_ended_occasions
 from apps.occasions.models import Occasion
 
 
@@ -24,5 +24,5 @@ class Command(BaseCommand):
                 Connection.objects.all()._raw_delete(Connection.objects.db)
                 Occasion.objects.update(connections_applied_at=None)
             invalidate_all()
-        applied = sum(apply_occasion(pk) for pk in unapplied_ended_occasions().values_list("pk", flat=True))
+        applied = apply_ended_occasions()
         self.stdout.write(f"Counted connections for {applied} occasion(s).")

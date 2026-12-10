@@ -48,5 +48,9 @@ def apply_occasion(occasion_id):
     return True
 
 
-def unapplied_ended_occasions():
-    return Occasion.objects.finished().filter(connections_applied_at__isnull=True, cancelled_at__isnull=True)
+def apply_ended_occasions():
+    """Count every ended occasion that isn't counted yet (see apply_occasion); returns how many were counted now."""
+    unapplied_occasion_ids = Occasion.objects.finished().filter(
+        connections_applied_at__isnull=True, cancelled_at__isnull=True
+    ).values_list("pk", flat=True)
+    return sum(apply_occasion(occasion_id) for occasion_id in unapplied_occasion_ids)

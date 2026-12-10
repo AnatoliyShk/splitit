@@ -4,7 +4,6 @@ from io import StringIO
 from django.core.cache import cache
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
-from django.tasks import default_task_backend
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -18,7 +17,6 @@ from .services import apply_occasion
 
 PASSWORD = "correct-horse-battery"
 LOCMEM_CACHE = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
-DUMMY_TASKS = {"default": {"BACKEND": "django.tasks.backends.dummy.DummyBackend"}}
 
 
 def make_users(*names):
@@ -126,43 +124,6 @@ class ApplyOccasionTests(TestCase):
         apply_occasion(past_occasion(*crowd).pk)
         self.assertEqual(Connection.objects.count(), 50 * 49 // 2)
         self.assertAlmostEqual(strength(crowd[0], crowd[-1]).strength, 1 / 49)
-
-
-@override_settings(TASKS=DUMMY_TASKS)
-class SchedulingTests(TestCase):
-    def setUp(self):
-        default_task_backend.clear()
-
-    def enqueued(self):
-        return [
-            task_result
-            for task_result in default_task_backend.results
-            if task_result.task.name == "apply_occasion_connections"
-        ]
-
-    def test_saving_an_occasion_schedules_it_for_when_it_ends(self):
-        end = timezone.now() + timedelta(days=2)
-        with self.captureOnCommitCallbacks(execute=True):
-            occasion = Occasion.objects.create(name="Gig", start_datetime=end - timedelta(hours=2), end_datetime=end)
-        [job] = self.enqueued()
-        self.assertEqual(job.args, [occasion.pk])
-        self.assertEqual(job.task.run_after, end)
-
-    def test_ended_occasions_run_straight_away(self):
-        with self.captureOnCommitCallbacks(execute=True):
-            past_occasion()
-        [job] = self.enqueued()
-        self.assertIsNone(job.task.run_after)
-
-    def test_counted_occasions_are_not_scheduled_again(self):
-        occasion = past_occasion()
-        apply_occasion(occasion.pk)
-        occasion.refresh_from_db()
-        default_task_backend.clear()
-        with self.captureOnCommitCallbacks(execute=True):
-            occasion.name = "Renamed"
-            occasion.save()
-        self.assertEqual(self.enqueued(), [])
 
 
 @override_settings(CACHES=LOCMEM_CACHE)

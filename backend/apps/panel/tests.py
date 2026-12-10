@@ -235,12 +235,12 @@ class OccasionManagementTests(PanelTestCase):
         occasion = Occasion.objects.create(name="Soon", start_datetime=timezone.now() + timedelta(days=1))
         with self.captureOnCommitCallbacks(execute=True):
             self.client.post(f"/api/admin/occasions/{occasion.pk}/finish/")
+        # The sweep counts the connections of every ended occasion, this one included
         [job] = [
             task_result
             for task_result in default_task_backend.results
-            if task_result.task.name == "apply_occasion_connections"
+            if task_result.task.name == "sweep_finished_occasions"
         ]
-        self.assertEqual(job.args, [occasion.pk])
         self.assertIsNone(job.task.run_after)
 
     def test_finish_ended_occasion_is_rejected(self):
