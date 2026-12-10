@@ -1,0 +1,61 @@
+name: Backend tests
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+jobs:
+  test:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    services:
+      db:
+        # Same image as docker-compose.yml: the tests need the pgvector extension
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: splitit
+          POSTGRES_PASSWORD: splitit
+          POSTGRES_DB: splitit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U splitit -d splitit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # Settings read these (config/settings.py); the services are on localhost on the runner.
+    # Gemini stays off: the tests fake every call to it
+    env:
+      DJANGO_DEBUG: '1'
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: splitit
+      POSTGRES_USER: splitit
+      POSTGRES_PASSWORD: splitit
+      REDIS_URL: redis://127.0.0.1:6379/0
+      GEMINI_API_KEY: ''
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+    - uses: actions/checkout@v4
+    - uses: astral-sh/setup-uv@v6
+      with:
+        # Same uv as backend/Dockerfile
+        version: '0.12.20'
+        enable-cache: true
+        cache-dependency-glob: backend/uv.lock
+    - name: Install Python dependencies
+      # --locked fails if uv.lock is out of date with pyproject.toml
+      run: uv sync --locked
+    - name: Run Django tests
+      run: uv run python manage.py test --noinput
