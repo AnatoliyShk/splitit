@@ -463,7 +463,7 @@ class UserOccasionTests(TestCase):
         Connection.objects.create(user_low=user_low, user_high=user_high, strength=1, shared_occasions=1)
 
     def make_occasion(self, **fields):
-        occasion = Occasion.objects.create(name="Mine", start_datetime=self.start, created_by=self.ann, **fields)
+        occasion = Occasion.objects.create(name="Mine", start_datetime=self.start, created_by=self.ann, is_public=False, **fields)
         occasion.users.add(self.ann, self.ben)
         return occasion
 
@@ -516,7 +516,7 @@ class UserOccasionTests(TestCase):
         self.assertFalse(Occasion.objects.exists())
 
     def test_only_the_creator_and_direct_connections_see_it(self):
-        picnic = Occasion.objects.create(name="Picnic", start_datetime=self.start, created_by=self.ann)
+        picnic = Occasion.objects.create(name="Picnic", start_datetime=self.start, created_by=self.ann, is_public=False)
         # Ben is connected to Ann; Cara (a friend of a friend) and strangers aren't
         self.assertEqual(self.explore_names(self.ben), ["Picnic"])
         self.assertEqual(self.client.get(f"/api/occasions/{picnic.id}/").status_code, 200)
@@ -526,7 +526,7 @@ class UserOccasionTests(TestCase):
         self.assertEqual(self.explore_names(self.staff), [])
 
     def test_attendees_keep_seeing_it(self):
-        picnic = Occasion.objects.create(name="Picnic", start_datetime=self.start, created_by=self.ann)
+        picnic = Occasion.objects.create(name="Picnic", start_datetime=self.start, created_by=self.ann, is_public=False)
         picnic.users.add(self.cara)
         self.client.force_login(self.cara)
         self.assertEqual(self.client.get(f"/api/occasions/{picnic.id}/").status_code, 200)
@@ -534,7 +534,7 @@ class UserOccasionTests(TestCase):
     def test_staff_and_older_occasions_are_public_with_no_creator_shown(self):
         Occasion.objects.create(name="Gala", start_datetime=self.start, created_by=self.staff)
         Occasion.objects.create(name="Fair", start_datetime=self.start + timedelta(hours=1))
-        Occasion.objects.create(name="Picnic", start_datetime=self.start + timedelta(hours=2), created_by=self.ann)
+        Occasion.objects.create(name="Picnic", start_datetime=self.start + timedelta(hours=2), created_by=self.ann, is_public=False)
         self.client.force_login(self.ben)
         explore_occasions = self.client.get("/api/occasions/explore/").json()["occasions"]
         creator_by_name = {occasion["name"]: occasion["created_by"] for occasion in explore_occasions}
@@ -542,6 +542,23 @@ class UserOccasionTests(TestCase):
             creator_by_name, {"Gala": None, "Fair": None, "Picnic": {"uuid": str(self.ann.uuid), "name": "Ann"}}
         )
         self.assertEqual(self.explore_names(self.cara), ["Gala", "Fair"])
+
+    def test_who_sees_it_is_fixed_when_it_is_made(self):
+        from .services import create_occasion
+
+        # Ann (a member) adds Picnic, staff add Gala; then Ann is made staff and Sam stops being staff
+        picnic = create_occasion(self.ann, [], name="Picnic", start_datetime=self.start)
+        Occasion.objects.create(name="Gala", start_datetime=self.start + timedelta(hours=1), created_by=self.staff)
+        self.ann.is_staff = True
+        self.ann.save()
+        self.staff.is_staff = False
+        self.staff.save()
+
+        # Picnic stays private to Ann's circle (Cara is only a friend of a friend), Gala stays public
+        self.assertEqual(self.explore_names(self.cara), ["Gala"])
+        self.assertEqual(self.client.get(f"/api/occasions/{picnic.id}/").status_code, 404)
+        self.client.force_login(self.ben)
+        self.assertEqual(self.client.get(f"/api/occasions/{picnic.id}/").json()["created_by"]["name"], "Ann")
 
 
 class LeaveOccasionTests(TestCase):
@@ -557,7 +574,7 @@ class LeaveOccasionTests(TestCase):
     def going(self, days_ahead, **fields):
         """An occasion `days_ahead` days away made by Ann, which Ann and Ben are going to."""
         occasion = Occasion.objects.create(
-            name="Trip", start_datetime=timezone.now() + timedelta(days=days_ahead), created_by=self.ann, **fields
+            name="Trip", start_datetime=timezone.now() + timedelta(days=days_ahead), created_by=self.ann, is_public=False, **fields
         )
         occasion.users.add(self.ann, self.ben)
         return occasion

@@ -25,17 +25,16 @@ class OccasionQuerySet(models.QuerySet):
         )
 
     def visible_to(self, user):
-        """The occasions `user` may see. Ones made by staff, or before creators were recorded, are public;
-        one made by a regular user is visible to its creator, the people directly connected to them
-        (a Connection row, not friends of friends) and anyone already going.
+        """The occasions `user` may see. Public ones (made by staff) are visible to everyone; one made by a
+        regular user is visible to its creator, the people directly connected to them (a Connection row, not
+        friends of friends) and anyone already going.
         """
         from apps.connections.models import Connection
 
         connected_to_creator = Connection.objects.between(user, OuterRef("created_by"))
         going = OccasionUser.objects.filter(occasion=OuterRef("pk"), user=user)
         return self.filter(
-            Q(created_by=None)
-            | Q(created_by__is_staff=True)
+            Q(is_public=True)
             | Q(created_by=user)
             | Exists(connected_to_creator)
             | Exists(going)
@@ -68,8 +67,7 @@ class Occasion(models.Model):
     # Set by the panel's Cancel action; a cancelled occasion can't be joined and isn't counted for connections
     cancelled_at = models.DateTimeField(null=True, blank=True, editable=False)
     # Staff (in the panel) or a regular user (POST /api/occasions/import/); null for occasions made before this was
-    # recorded. Who it is decides who sees it (see visible_to). Deleted with its creator, so a private
-    # occasion never turns public
+    # recorded. Deleted with its creator, so a private occasion never turns public
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -78,6 +76,9 @@ class Occasion(models.Model):
         related_name="created_occasions",
         editable=False,
     )
+    # Who sees it (see visible_to): everyone, or only the creator's circle. Set once, when it's made (off for a regular
+    # user's, see services.create_occasion), so promoting or demoting the creator later never changes it
+    is_public = models.BooleanField(default=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

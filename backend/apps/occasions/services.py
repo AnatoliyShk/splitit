@@ -46,10 +46,11 @@ def join(occasion, user):
 
 
 def create_occasion(user, tags, **fields):
-    """A regular user's occasion: created by `user`, who goes to it. Raises AlreadyGoing (and saves
-    nothing) while they're going to another occasion."""
+    """A user's occasion (added from a link or a template): created by `user`, who goes to it. Raises AlreadyGoing
+    (and saves nothing) while they're going to another occasion."""
     with transaction.atomic():
-        occasion = Occasion.objects.create(created_by=user, **fields)
+        # Only the creator's circle sees a member's occasion; staff ones are public (see visible_to)
+        occasion = Occasion.objects.create(created_by=user, is_public=user.is_staff, **fields)
         occasion.tags.set(tags)
         join(occasion, user)
     return occasion

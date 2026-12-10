@@ -58,7 +58,7 @@ class UserOccasionSerializer(serializers.ModelSerializer):
     tags = serializers.SlugRelatedField(many=True, read_only=True, slug_field="name")
     # URL of the image shown on previews (cards, lists), or null
     main_image = serializers.SerializerMethodField()
-    # The regular user who made it; null when staff made it (or it predates creators being recorded)
+    # The member who made it; null for a public occasion (made by staff, or before creators were recorded)
     created_by = serializers.SerializerMethodField()
 
     class Meta:
@@ -81,10 +81,9 @@ class UserOccasionSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(PublicUserSerializer(allow_null=True))
     def get_created_by(self, occasion):
-        creator = occasion.created_by
-        if creator is None or creator.is_staff:
+        if occasion.is_public or occasion.created_by is None:
             return None
-        return PublicUserSerializer(creator).data
+        return PublicUserSerializer(occasion.created_by).data
 
 
 class OccasionTemplateSerializer(serializers.ModelSerializer):
