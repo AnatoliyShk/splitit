@@ -128,6 +128,12 @@ class PanelOccasionSerializer(serializers.ModelSerializer):
             end = getattr(self.instance, "end_datetime", None)
         if start and end and end <= start:
             raise serializers.ValidationError({"end_datetime": "The end must be after the start."})
+        # Its attendees were freed and its connections counted when it ended; moving it ahead again would have them
+        # "going" to an occasion that no longer holds their spot, and its new end would never be counted
+        if self.instance is not None and self.instance.connections_applied_at is not None and (end or start) > timezone.now():
+            raise serializers.ValidationError(
+                "Connections for this occasion were already counted, so it can't be moved into the future."
+            )
         if "users" not in attrs:
             return attrs
         current_ids = set(self.instance.users.values_list("pk", flat=True)) if self.instance else set()

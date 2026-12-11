@@ -270,6 +270,29 @@ class OccasionManagementTests(PanelTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["name"], "Renamed")
 
+    def test_a_finished_and_counted_occasion_cannot_be_moved_back_into_the_future(self):
+        start = timezone.now() + timedelta(days=2)
+        occasion = Occasion.objects.create(name="Soon", start_datetime=start, end_datetime=start + timedelta(hours=2))
+        occasion.users.add(self.member)
+        url = f"/api/admin/occasions/{occasion.pk}/"
+        # Finished by mistake: its attendee is freed and, once the worker runs, its connections are counted
+        self.client.post(f"{url}finish/")
+        Occasion.objects.filter(pk=occasion.pk).update(connections_applied_at=timezone.now())
+
+        moved_back = {"start_datetime": start.isoformat(), "end_datetime": (start + timedelta(hours=2)).isoformat()}
+        response = self.client.patch(url, moved_back, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["non_field_errors"],
+            ["Connections for this occasion were already counted, so it can't be moved into the future."],
+        )
+        occasion.refresh_from_db()
+        self.assertLessEqual(occasion.end_datetime, timezone.now())
+        # Times that keep it over still save, like the form's minute-rounded copy of them
+        earlier_end = occasion.end_datetime.replace(second=0, microsecond=0)
+        response = self.client.patch(url, {"end_datetime": earlier_end.isoformat()}, format="json")
+        self.assertEqual(response.status_code, 200)
+
     def test_cannot_add_someone_already_going_to_another_occasion(self):
         Occasion.objects.create(name="Other", start_datetime=timezone.now() + timedelta(days=1)).users.add(self.member)
         occasion = Occasion.objects.create(name="Soon", start_datetime=timezone.now() + timedelta(days=2))
