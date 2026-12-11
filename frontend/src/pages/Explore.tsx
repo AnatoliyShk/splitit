@@ -62,12 +62,15 @@ export default function Explore() {
 
   if (loading) return null
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />
-  // Going to an occasion pauses Explore, so send the user to that occasion's page
-  if (exploreQuery.data?.active_occasion) {
-    return <Navigate to={`/occasions/${exploreQuery.data.active_occasion.id}`} replace />
+  // Going to an occasion pauses Explore, so send the user to that occasion's page. A cached answer may be out of
+  // date (the occasion was cancelled or left since), so redirect only on one fetched since this page opened
+  const activeOccasion = exploreQuery.data?.active_occasion
+  if (activeOccasion && exploreQuery.isFetchedAfterMount) {
+    return <Navigate to={`/occasions/${activeOccasion.id}`} replace />
   }
 
-  const exploreData = exploreQuery.data
+  // Until then the spinner shows, rather than an empty deck
+  const exploreData = activeOccasion ? undefined : exploreQuery.data
   const occasions = exploreData?.occasions.filter((occasion) => !declinedIds.has(occasion.id))
   const filtered = filtersApplied(filterPreferenceQuery.data)
   const occasion = occasions?.[0]

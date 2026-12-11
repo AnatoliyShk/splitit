@@ -8,6 +8,9 @@ const occasions: TestOccasion[] = [
 ]
 
 const join = (id: number) => `POST /api/occasions/${id}/join/`
+const detail = (id: number) => `GET /api/occasions/${id}/`
+// The occasion's own page, where Explore sends a user who is going to it
+const goingDetail = (occasion: TestOccasion) => ({ ...occasion, gallery: [], is_going: true, is_mine: false, leave_until: null })
 // Tags and who's going are folded away on each card until this is clicked
 const showDetails = (page: Page) => page.getByRole('button', { name: 'Show details' }).click()
 // The Filters button by the title opens the modal, which holds the saved filters and their on/off switch
@@ -268,42 +271,26 @@ test.describe('one occasion at a time', () => {
     await expect(rule).toBeHidden()
   })
 
-  test('shows the active occasion instead of the deck', async ({ page }) => {
-    const active = makeOccasion(21, 'Pottery Class', 4, { attendees_count: 4, tags: ['crafts'] })
-    await mockApi(page, { user: USER, active, occasions: [], connections: [] })
+  test('sends the user to the occasion they are going to instead of the deck', async ({ page }) => {
+    const active = makeOccasion(21, 'Pottery Class', 4, { attendees_count: 4 })
+    await mockApi(page, {
+      user: USER,
+      active,
+      occasions: [],
+      connections: [],
+      handlers: { [detail(21)]: (route) => route.fulfill({ json: goingDetail(active) }) },
+    })
     await page.goto('/explore')
 
-    await expect(page.getByText("You're going to", { exact: true })).toBeVisible()
-    const card = page.getByRole('article', { name: 'Pottery Class' })
-    await expect(card).toBeVisible()
-    await showDetails(page)
-    await expect(card.getByText('crafts', { exact: true })).toBeVisible()
-    await expect(card.getByText('You and 3 others are going')).toBeVisible()
-    await expect(page.getByText(/You can join your next occasion once this one ends .* or if it's cancelled/)).toBeVisible()
-    await expect(page.getByRole('button', { name: 'About one occasion at a time' })).toBeVisible()
-
+    await expect(page).toHaveURL(/\/occasions\/21$/)
+    await expect(page.getByRole('heading', { name: "You're going to this occasion" })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Decline' })).toHaveCount(0)
-    await expect(page.getByText(/\d of \d/)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0)
     await page.getByRole('link', { name: 'Your occasions' }).click()
     await expect(page).toHaveURL(/\/profile$/)
   })
 
-  test('words a lone attendee as the first one going', async ({ page }) => {
-    await mockApi(page, { user: USER, active: makeOccasion(21, 'Pottery Class', 4, { attendees_count: 1 }) })
-    await page.goto('/explore')
-    await showDetails(page)
-    await expect(page.getByText("You're the first one going")).toBeVisible()
-  })
-
-  test('says one other person in the singular', async ({ page }) => {
-    await mockApi(page, { user: USER, active: makeOccasion(21, 'Pottery Class', 4, { attendees_count: 2 }) })
-    await page.goto('/explore')
-    await showDetails(page)
-    await expect(page.getByText('You and 1 other person are going')).toBeVisible()
-  })
-
-  test('a refused join shows the alert and the occasion the user is already going to', async ({ page }) => {
+  test('a refused join sends the user to the occasion they are already going to', async ({ page }) => {
     const active = makeOccasion(21, 'Pottery Class', 4, { attendees_count: 2 })
     let refused = false
     await mockApi(page, {
@@ -315,6 +302,7 @@ test.describe('one occasion at a time', () => {
             contentType: 'application/json',
             body: JSON.stringify(exploreBody(refused ? { active } : { explore: occasions })),
           }),
+        [detail(21)]: (route) => route.fulfill({ json: goingDetail(active) }),
         [join(11)]: (route) => {
           refused = true
           return route.fulfill({
@@ -330,33 +318,26 @@ test.describe('one occasion at a time', () => {
     await page.goto('/explore')
     await page.getByRole('button', { name: 'Accept' }).click()
 
-    await expect(page.getByRole('alert')).toHaveText(
-      "You're already going to Pottery Class. You can join another occasion once it ends or is cancelled.",
-    )
-    await expect(page.getByRole('article', { name: 'Pottery Class' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(0)
+    await expect(page).toHaveURL(/\/occasions\/21$/)
+    await expect(page.getByRole('heading', { name: "You're going to this occasion" })).toBeVisible()
   })
 })
 
 test.describe('accept', () => {
-  test('joins the occasion and shows it as the one the user is going to', async ({ page }) => {
+  test('joins the occasion and opens its page, pausing the deck', async ({ page }) => {
     const mock = await mockApi(page, {
       user: USER,
       explore: occasions,
-      handlers: { [join(11)]: (route) => route.fulfill({ status: 204 }) },
+      handlers: {
+        [join(11)]: (route) => route.fulfill({ status: 204 }),
+        [detail(11)]: (route) => route.fulfill({ json: goingDetail(occasions[0]) }),
+      },
     })
     await page.goto('/explore')
     await page.getByRole('button', { name: 'Accept' }).click()
 
-    await expect(page.getByText("You're going to", { exact: true })).toBeVisible()
-    const card = page.getByRole('article', { name: 'Rooftop Yoga' })
-    await showDetails(page)
-    await expect(card.getByText("You're the first one going")).toBeVisible()
-    await expect(page.getByRole('status')).toHaveText("You're going to Rooftop Yoga")
-    // The rest of the deck is paused
-    await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(0)
-    await expect(page.getByRole('article', { name: 'Board Game Night' })).toHaveCount(0)
-    await expect(page.getByText('1 of 3')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/occasions\/11$/)
+    await expect(page.getByRole('heading', { name: "You're going to this occasion" })).toBeVisible()
     expect(mock.requests).toContain(join(11))
   })
 
@@ -379,8 +360,7 @@ test.describe('accept', () => {
     await expect(page.getByRole('button', { name: 'Joining…' })).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Decline' })).toBeDisabled()
     release()
-    await expect(page.getByText("You're going to", { exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Accept|Joining/ })).toHaveCount(0)
+    await expect(page).toHaveURL(/\/occasions\/11$/)
   })
 
   test('stays on the same occasion and shows an alert when joining fails', async ({ page }) => {
@@ -476,23 +456,24 @@ test.describe('cancelled occasions', () => {
     await expect(page.getByRole('article', { name: 'Hike Day' })).toBeVisible()
   })
 
-  test('shows the deck again when the active occasion is cancelled', async ({ page }) => {
-    let active: TestOccasion | null = makeOccasion(21, 'Pottery Class', 4)
+  test('shows the deck again once the active occasion is cancelled', async ({ page }) => {
+    const activeOccasion = makeOccasion(21, 'Pottery Class', 4)
+    let active: TestOccasion | null = activeOccasion
     await mockApi(page, {
       user: USER,
       handlers: {
         [explore]: (route) =>
           route.fulfill({ json: { active_occasion: active, occasions: active ? [] : occasions } }),
+        [detail(21)]: (route) => route.fulfill({ json: goingDetail(activeOccasion) }),
       },
     })
     await page.goto('/explore')
-    await expect(page.getByText("You're going to", { exact: true })).toBeVisible()
+    await expect(page).toHaveURL(/\/occasions\/21$/)
 
+    // Cancelled elsewhere: coming back to Explore from inside the app shows the deck
     active = null
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
-
+    await page.getByRole('banner').getByRole('link', { name: 'Explore' }).click()
     await expect(page.getByRole('article', { name: 'Rooftop Yoga' })).toBeVisible()
-    await expect(page.getByText("You're going to", { exact: true })).toHaveCount(0)
   })
 })
 
@@ -719,13 +700,6 @@ test.describe('filters', () => {
     await expect(page.getByRole('checkbox', { name: 'Monday' })).toBeChecked()
     await page.keyboard.press('Escape')
     await expect(filtersToggle(page)).toHaveAccessibleDescription('All occasions')
-  })
-
-  test('are hidden while an occasion is active', async ({ page }) => {
-    await mockApi(page, { user: USER, active: makeOccasion(21, 'Pottery Class', 4), tags })
-    await page.goto('/explore')
-    await expect(page.getByRole('article', { name: 'Pottery Class' })).toBeVisible()
-    await expect(filtersToggle(page)).toHaveCount(0)
   })
 
   test('are hidden when the saved filters cannot be loaded', async ({ page }) => {

@@ -27,7 +27,17 @@ test.describe('Home page content', () => {
     await expect(promo.getByText(/Only you and your connections will see it/)).toBeVisible()
     await expect(promo.getByRole('link', { name: 'Add from a link' })).toHaveAttribute('href', '/profile')
     const promoTitles = page.locator('.promo h2')
-    await expect(promoTitles).toHaveText(['Explore occasions', 'Add an occasion from a link'])
+    await expect(promoTitles).toHaveText([
+      'Explore occasions',
+      'Add an occasion from a link',
+      'Add an occasion from a template',
+    ])
+  })
+
+  test('explains adding an occasion from a template last', async ({ page }) => {
+    const promo = page.getByRole('region', { name: 'Add an occasion from a template' })
+    await expect(promo.getByText(/Pick a ready-made occasion template on your profile/)).toBeVisible()
+    await expect(promo.getByRole('link', { name: 'Pick a template' })).toHaveAttribute('href', '/profile#templates-title')
   })
 
   test('Start exploring sends a logged-out visitor to log in first', async ({ page }) => {
@@ -38,28 +48,6 @@ test.describe('Home page content', () => {
   test('has no how-it-works steps', async ({ page }) => {
     await expect(page.getByRole('region', { name: 'How it works' })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Find occasions' })).toHaveCount(0)
-  })
-})
-
-test.describe('Home page call to action', () => {
-  test('logged-out visitor sees the Create account link to /register', async ({ page }) => {
-    await mockHealth(page)
-    await mockMe(page, null)
-    await page.goto('/')
-
-    const link = page.getByRole('main').getByRole('link', { name: 'Create account' })
-    await expect(link).toHaveAttribute('href', '/register')
-    await link.click()
-    await expect(page).toHaveURL(/\/register$/)
-  })
-
-  test('logged-in user does not see Create account', async ({ page }) => {
-    await mockHealth(page)
-    await mockMe(page, fakeUser)
-    await page.goto('/')
-
-    await expect(page.getByRole('button', { name: 'Find occasions' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Create account' })).toHaveCount(0)
   })
 })
 

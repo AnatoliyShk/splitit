@@ -8,12 +8,7 @@ import { TagList } from './TagList'
 
 const monthFormat = new Intl.DateTimeFormat(undefined, { month: 'short' })
 
-function goingText(attendeesCount: number, includesMe: boolean) {
-  if (includesMe) {
-    const othersCount = attendeesCount - 1
-    if (othersCount <= 0) return "You're the first one going"
-    return `You and ${othersCount} ${othersCount === 1 ? 'other person are' : 'others are'} going`
-  }
+function goingText(attendeesCount: number) {
   if (attendeesCount === 0) return 'Nobody is going yet. Be the first!'
   return `${attendeesCount} ${attendeesCount === 1 ? 'person is' : 'people are'} going`
 }
@@ -84,10 +79,9 @@ function LongDescription({ preview, description, open }: LongDescriptionProps) {
 }
 
 // An Explore card. Tags and who's going stay folded away until the user clicks the card's bottom strip.
-// `mine` words the attendee count for an occasion the user is going to
-export function OccasionCard({ occasion, mine = false }: { occasion: ExploreOccasion; mine?: boolean }) {
+export function OccasionCard({ occasion }: { occasion: ExploreOccasion }) {
   const startDate = new Date(occasion.start_datetime)
-  const knownAttendeesText = knownText(occasion.known_attendees, occasion.attendees_count - (mine ? 1 : 0))
+  const knownAttendeesText = knownText(occasion.known_attendees, occasion.attendees_count)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const preview = descriptionPreview(occasion.description)
   return (
@@ -133,7 +127,7 @@ export function OccasionCard({ occasion, mine = false }: { occasion: ExploreOcca
       >
         <TagList tagNames={occasion.tags} />
         <div className="explore-going">
-          <p>{goingText(occasion.attendees_count, mine)}</p>
+          <p>{goingText(occasion.attendees_count)}</p>
           {knownAttendeesText && <p className="muted">{knownAttendeesText}</p>}
         </div>
       </RollOut>
