@@ -2,7 +2,6 @@ import random
 import uuid
 from datetime import timedelta
 
-from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Q
 from django.db.models.functions import Lower
@@ -20,7 +19,6 @@ from rest_framework.views import APIView
 
 from apps.occasions.models import Occasion, OccasionImage, OccasionTemplate, OccasionTemplateImage, OccasionUser
 from apps.occasions.services import busy_attendances, deactivate_finished
-from apps.tags.cache import LIST_TTL, list_cache_key
 from apps.tags.models import Tag
 from apps.users.models import Gender, User
 
@@ -345,13 +343,3 @@ class TagViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return Tag.objects.annotate(occasions_count=Count("occasions")).order_by(Lower("name"))
-
-    def list(self, request, *args, **kwargs):
-        # Permissions are checked before list() runs, so only staff ever see cached pages
-        key = list_cache_key(request.query_params)
-        cached = cache.get(key)
-        if cached is not None:
-            return Response(cached)
-        response = super().list(request, *args, **kwargs)
-        cache.set(key, response.data, LIST_TTL)
-        return response

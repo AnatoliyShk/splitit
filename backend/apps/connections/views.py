@@ -1,4 +1,3 @@
-from django.core.cache import cache
 from django.db.models import Case, F, When, Window
 from django.db.models.functions import RowNumber
 from drf_spectacular.utils import extend_schema, inline_serializer
@@ -9,7 +8,6 @@ from rest_framework.views import APIView
 
 from apps.users.access import user_from_url
 
-from .cache import MY_CONNECTIONS_TTL, my_connections_key
 from .models import Connection
 
 # Longest list the profile shows
@@ -49,27 +47,22 @@ NetworkSerializer = inline_serializer(
 
 
 class UserConnectionsView(APIView):
-    """GET /api/users/<uuid>/connections/: that user's strongest connections. Cached per user."""
+    """GET /api/users/<uuid>/connections/: that user's strongest connections."""
 
     permission_classes = [IsAuthenticated]
 
     @extend_schema(summary="A user's strongest connections", responses=MyConnectionSerializer(many=True))
     def get(self, request, user_uuid):
         user = user_from_url(request, user_uuid)
-        cache_key = my_connections_key(user.pk)
-        connections_data = cache.get(cache_key)
-        if connections_data is None:
-            connections = list(
-                Connection.objects.for_user(user)
-                .select_related("user_low", "user_high")
-                .annotate(other_name=Case(When(user_low=user, then=F("user_high__name")), default=F("user_low__name")))
-                .order_by("-strength", "other_name")[:LIMIT]
-            )
-            for connection in connections:
-                connection.other_user = connection.other(user)
-            connections_data = MyConnectionSerializer(connections, many=True).data
-            cache.set(cache_key, connections_data, MY_CONNECTIONS_TTL)
-        return Response(connections_data)
+        connections = list(
+            Connection.objects.for_user(user)
+            .select_related("user_low", "user_high")
+            .annotate(other_name=Case(When(user_low=user, then=F("user_high__name")), default=F("user_low__name")))
+            .order_by("-strength", "other_name")[:LIMIT]
+        )
+        for connection in connections:
+            connection.other_user = connection.other(user)
+        return Response(MyConnectionSerializer(connections, many=True).data)
 
 
 class UserConnectionsGraphView(APIView):
@@ -78,8 +71,7 @@ class UserConnectionsGraphView(APIView):
     Nodes are the user (degree 0), their strongest connections (degree 1) and, for each of those,
     up to SECOND_DEGREE_PER_PERSON of their strongest links to people the user isn't connected
     to (degree 2). Edges are every connection among degree 0 and 1, plus the links that brought in
-    each degree-2 person. Names and public uuids only, never emails. Not cached: it depends on
-    other people's connections, which the per-user cache keys don't track.
+    each degree-2 person. Names and public uuids only, never emails.
     """
 
     permission_classes = [IsAuthenticated]

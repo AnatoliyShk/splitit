@@ -1,4 +1,3 @@
-from functools import partial
 from itertools import combinations, islice
 
 from django.db import transaction
@@ -7,7 +6,6 @@ from django.utils import timezone
 
 from apps.occasions.models import Occasion
 
-from .cache import invalidate_users
 from .models import Connection
 
 # Pairs per INSERT statement
@@ -44,7 +42,6 @@ def apply_occasion(occasion_id):
             )
         # update() skips post_save, so marking doesn't reschedule the occasion or re-embed it
         Occasion.objects.filter(pk=occasion.pk).update(connections_applied_at=now)
-        transaction.on_commit(partial(invalidate_users, user_ids))
     return True
 
 

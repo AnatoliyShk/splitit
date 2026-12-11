@@ -1,23 +1,18 @@
 from datetime import timedelta
 
-from django.core.cache import cache
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.occasions.models import EMBEDDING_DIMENSIONS, Occasion, OccasionTemplate, OccasionUser
-from apps.ai.embedding import embedding_updated
 from apps.tags.models import Tag
 from apps.users.models import User
 
 PASSWORD = "correct-horse-battery"
 
 
-# The tag list is cached; keep it out of the dev Redis and reset per test
-@override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
 class PanelTestCase(APITestCase):
     def setUp(self):
-        cache.clear()
         self.admin = User.objects.create_user("admin@example.com", PASSWORD, name="Admin", is_staff=True, adult_confirmed_at=timezone.now())
         self.member = User.objects.create_user("member@example.com", PASSWORD, name="Member", adult_confirmed_at=timezone.now())
         self.client.force_login(self.admin)
@@ -453,62 +448,6 @@ class TagManagementTests(PanelTestCase):
         tag = Tag.objects.create(name="jazz")
         response = self.client.patch(f"/api/admin/tags/{tag.pk}/", {"name": "Jazz"}, format="json")
         self.assertEqual(response.status_code, 200)
-
-
-class TagListCacheTests(PanelTestCase):
-    def names(self, **params):
-        return [tag["name"] for tag in self.client.get("/api/admin/tags/", params).json()["results"]]
-
-    def row(self, name):
-        return next(tag for tag in self.client.get("/api/admin/tags/").json()["results"] if tag["name"] == name)
-
-    def test_repeat_requests_are_served_from_cache(self):
-        tag = Tag.objects.create(name="Jazz")
-        self.assertEqual(self.names(), ["Jazz"])
-        # update() sends no signals, so only a cache hit can still show the old name
-        Tag.objects.filter(pk=tag.pk).update(name="Blues")
-        self.assertEqual(self.names(), ["Jazz"])
-        # Another search is its own entry; the same search in another case shares one
-        self.assertEqual(self.names(search="blu"), ["Blues"])
-        Tag.objects.filter(pk=tag.pk).update(name="Folk")
-        self.assertEqual(self.names(search="BLU"), ["Blues"])
-
-    def test_api_writes_show_in_the_next_list(self):
-        self.assertEqual(self.names(), [])
-        with self.captureOnCommitCallbacks(execute=True):
-            tag = self.client.post("/api/admin/tags/", {"name": "Jazz"}, format="json").json()
-        self.assertEqual(self.names(), ["Jazz"])
-        with self.captureOnCommitCallbacks(execute=True):
-            self.client.patch(f"/api/admin/tags/{tag['id']}/", {"name": "Blues"}, format="json")
-        self.assertEqual(self.names(), ["Blues"])
-        with self.captureOnCommitCallbacks(execute=True):
-            self.client.delete(f"/api/admin/tags/{tag['id']}/")
-        self.assertEqual(self.names(), [])
-
-    def test_occasion_links_and_occasion_deletes_refresh_counts(self):
-        tag = Tag.objects.create(name="Jazz")
-        occasion = Occasion.objects.create(name="Gig", start_datetime=timezone.now())
-        self.assertEqual(self.row("Jazz")["occasions_count"], 0)
-        with self.captureOnCommitCallbacks(execute=True):
-            tag.occasions.add(occasion)
-        self.assertEqual(self.row("Jazz")["occasions_count"], 1)
-        with self.captureOnCommitCallbacks(execute=True):
-            occasion.delete()
-        self.assertEqual(self.row("Jazz")["occasions_count"], 0)
-
-    def test_embedding_updates_refresh_the_list(self):
-        tag = Tag.objects.create(name="Jazz")
-        self.assertFalse(self.row("Jazz")["has_embedding"])
-        with self.captureOnCommitCallbacks(execute=True):
-            Tag.objects.filter(pk=tag.pk).update(embedding=[1.0] * EMBEDDING_DIMENSIONS)
-            embedding_updated.send(sender=Tag)
-        self.assertTrue(self.row("Jazz")["has_embedding"])
-
-    def test_cached_list_is_still_staff_only(self):
-        Tag.objects.create(name="Jazz")
-        self.assertEqual(self.names(), ["Jazz"])
-        self.client.force_login(self.member)
-        self.assertEqual(self.client.get("/api/admin/tags/").status_code, 403)
 
 
 def image_file(name="photo.png", fmt="PNG", size=(4, 3)):

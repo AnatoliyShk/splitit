@@ -1,10 +1,9 @@
 from datetime import timedelta
 from io import StringIO
 
-from django.core.cache import cache
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -16,7 +15,6 @@ from .models import Connection
 from .services import apply_occasion
 
 PASSWORD = "correct-horse-battery"
-LOCMEM_CACHE = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
 
 def make_users(*names):
@@ -59,10 +57,8 @@ class ConnectionModelTests(TestCase):
         self.assertEqual(connection.other(self.ben), self.ana)
 
 
-@override_settings(CACHES=LOCMEM_CACHE)
 class ApplyOccasionTests(TestCase):
     def setUp(self):
-        cache.clear()
         self.ana, self.ben, self.cy, self.dan = make_users("Ana", "Ben", "Cy", "Dan")
 
     def test_every_pair_gets_one_over_attendees_minus_one(self):
@@ -126,10 +122,8 @@ class ApplyOccasionTests(TestCase):
         self.assertAlmostEqual(strength(crowd[0], crowd[-1]).strength, 1 / 49)
 
 
-@override_settings(CACHES=LOCMEM_CACHE)
 class ApplyConnectionsCommandTests(TestCase):
     def setUp(self):
-        cache.clear()
         self.ana, self.ben, self.cy = make_users("Ana", "Ben", "Cy")
 
     def test_counts_only_ended_uncounted_occasions(self):
@@ -160,10 +154,8 @@ class ApplyConnectionsCommandTests(TestCase):
         self.assertEqual(after, before)
 
 
-@override_settings(CACHES=LOCMEM_CACHE)
 class UserConnectionsApiTests(APITestCase):
     def setUp(self):
-        cache.clear()
         self.ana, self.ben, self.cy = make_users("Ana", "Ben", "Cy")
         self.client.force_login(self.ana)
 
@@ -198,30 +190,18 @@ class UserConnectionsApiTests(APITestCase):
         apply_occasion(past_occasion(self.ana, *crowd).pk)
         self.assertEqual(len(self.get()), views.LIMIT)
 
-    def test_repeat_requests_are_served_from_cache_until_an_occasion_is_counted(self):
+    def test_a_renamed_connection_shows_the_new_name_at_once(self):
         apply_occasion(past_occasion(self.ana, self.ben).pk)
-        self.assertEqual(self.get()[0]["strength"], 1.0)
-        # update() sends no signals, so only a cache hit can still show the old value
-        Connection.objects.update(strength=9.0)
-        self.assertEqual(self.get()[0]["strength"], 1.0)
-
-        with self.captureOnCommitCallbacks(execute=True):
-            apply_occasion(past_occasion(self.ana, self.ben).pk)
-        self.assertEqual(self.get()[0]["strength"], 10.0)
+        self.assertEqual(self.get()[0]["name"], "Ben")
+        self.ben.name = "Benjamin"
+        self.ben.save()
+        self.assertEqual(self.get()[0]["name"], "Benjamin")
 
     def test_deleting_a_user_refreshes_the_other_side(self):
         apply_occasion(past_occasion(self.ana, self.ben).pk)
         self.assertEqual(len(self.get()), 1)
-        with self.captureOnCommitCallbacks(execute=True):
-            self.ben.delete()
+        self.ben.delete()
         self.assertEqual(self.get(), [])
-
-    def test_rebuild_drops_every_cached_list(self):
-        apply_occasion(past_occasion(self.ana, self.ben).pk)
-        self.assertEqual(self.get()[0]["strength"], 1.0)
-        Connection.objects.update(strength=9.0)
-        call_command("apply_connections", "--rebuild", stdout=StringIO())
-        self.assertEqual(self.get()[0]["strength"], 1.0)
 
 
 class UserConnectionsGraphApiTests(APITestCase):

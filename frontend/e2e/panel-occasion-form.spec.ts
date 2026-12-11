@@ -525,6 +525,28 @@ test.describe('edit occasion', () => {
     })
   })
 
+  test('leaves the attendees out when they were not changed, so joins made meanwhile stay', async ({ page }) => {
+    await mockCommon(page)
+    const patches = await mockApi(page, '/api/admin/occasions/10/', {
+      GET: () => ({ body: existing }),
+      PATCH: ({ body }) => ({ body: { ...existing, ...(body as object) } }),
+    })
+    await page.goto('/admin/occasions/10')
+    await expect(nameInput(page)).toHaveValue('Jazz night')
+
+    await nameInput(page).fill('Jazz brunch')
+    // Removing someone and adding them back is no change either
+    await page.getByRole('button', { name: 'Remove Bob Ray' }).click()
+    await page.getByLabel('Add people').fill('bob')
+    await page.getByRole('list', { name: 'Search results' }).getByRole('button', { name: /Bob Ray/ }).click()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+
+    await expect(page).toHaveURL(/\/admin\/occasions$/)
+    const patchCall = patches.find((call) => call.method === 'PATCH')!
+    expect(patchCall.body).toMatchObject({ name: 'Jazz brunch' })
+    expect(patchCall.body).not.toHaveProperty('users')
+  })
+
   test('shows validation errors from the server when saving', async ({ page }) => {
     await mockCommon(page)
     await mockApi(page, '/api/admin/occasions/10/', {

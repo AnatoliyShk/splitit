@@ -1,7 +1,6 @@
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from apps.connections.cache import invalidate_all
 from apps.connections.models import Connection
 from apps.connections.services import apply_ended_occasions
 from apps.occasions.models import Occasion
@@ -20,9 +19,7 @@ class Command(BaseCommand):
     def handle(self, *args, rebuild=False, **options):
         if rebuild:
             with transaction.atomic():
-                # Raw delete: skips per-row signals, since every cached list is dropped below anyway
-                Connection.objects.all()._raw_delete(Connection.objects.db)
+                Connection.objects.all().delete()
                 Occasion.objects.update(connections_applied_at=None)
-            invalidate_all()
         applied = apply_ended_occasions()
         self.stdout.write(f"Counted connections for {applied} occasion(s).")

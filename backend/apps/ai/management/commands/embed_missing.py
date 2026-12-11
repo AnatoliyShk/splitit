@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand
 
 from apps.ai.client import BATCH_SIZE, embed_texts
-from apps.ai.embedding import embedded_models, embedding_text, embedding_updated
+from apps.ai.embedding import embedded_models, embedding_text
 
 
 class Command(BaseCommand):
@@ -24,6 +24,4 @@ class Command(BaseCommand):
                 for model_instance, vector in zip(batch, vectors):
                     model_cls.objects.filter(pk=model_instance.pk).update(embedding=vector)
                 embedded_count += len(batch)
-            if embedded_count:
-                embedding_updated.send(sender=model_cls)
             self.stdout.write(f"{model_cls._meta.verbose_name_plural}: embedded {embedded_count}")

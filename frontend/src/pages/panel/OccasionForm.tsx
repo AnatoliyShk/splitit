@@ -34,6 +34,14 @@ function OccasionEditor({ occasionId, occasion, loadErrors }: OccasionEditorProp
   const [start, setStart] = useState(occasion ? toLocalInput(occasion.start_datetime) : '')
   const [end, setEnd] = useState(occasion?.end_datetime ? toLocalInput(occasion.end_datetime) : '')
   const [attendees, setAttendees] = useState<Attendee[]>(occasion?.attendees ?? [])
+  const attendeeIds = attendees.map((attendee) => attendee.id)
+  const loadedAttendeeIds = new Set(occasion?.attendees.map((attendee) => attendee.id))
+  // The server replaces the attendees with what's sent, so send them only when changed here: otherwise a save would
+  // undo the joins and leaves members made while the form was open
+  const attendeesChanged =
+    !occasion ||
+    attendeeIds.length !== loadedAttendeeIds.size ||
+    attendeeIds.some((attendeeId) => !loadedAttendeeIds.has(attendeeId))
 
   return (
     <PanelItemForm
@@ -48,7 +56,7 @@ function OccasionEditor({ occasionId, occasion, loadErrors }: OccasionEditorProp
       body={{
         start_datetime: fromLocalInput(start),
         end_datetime: fromLocalInput(end),
-        users: attendees.map((attendee) => attendee.id),
+        ...(attendeesChanged && { users: attendeeIds }),
       }}
       onSaved={() => queryClient.invalidateQueries({ queryKey: queryKeys.panel.all })}
     >
